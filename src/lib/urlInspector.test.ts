@@ -64,4 +64,9 @@ describe('inspectSingleUrl', () => {
     const officialGov = inspectUrls('Visit https://cybercrime.gov.in');
     expect(officialGov[0]?.flags).toHaveLength(0);
   });
+
+  it('flags malformed URLs without throwing', () => {
+    const malformed = inspectSingleUrl('http://[::1');
+    expect(malformed.flags.some((f) => f.type === 'malformed')).toBe(true);
+  });
 });

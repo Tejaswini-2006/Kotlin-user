@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { redactSensitiveData } from './redact';
 import {
   appendHistoryEntry,
+  clearHistory,
   createSanitizedSnippet,
   DEFAULT_PREFS,
   loadHistory,
   loadPreferences,
+  savePreferences,
 } from './storage';
 import { buildComplaintSummary, buildFamilyShareWarning, buildOfflineExplanation } from './advice';
 import { analyzeMessage } from './detector';
@@ -14,18 +16,20 @@ import { computeTrainerSummary, evaluateTrainerGuess } from './trainer';
 import { TRAINER_ITEMS } from '../constants/samples';
 
 describe('redactSensitiveData', () => {
-  it('redacts OTPs, cards, Aadhaar, PAN, phones, emails, and UPI IDs', () => {
+  it('redacts OTPs, cards, Aadhaar, PAN, account numbers, phones, emails, and UPI IDs', () => {
     const raw =
-      'My OTP is 492011, card 4111-2222-3333-4444, Aadhaar 1234 5678 9012, PAN ABCDE1234F, phone +91 9876543210, email user@example.com, UPI raju@okaxis';
+      'My OTP is 492011, A/C No: 98765432101, card 4111-2222-3333-4444, Aadhaar 1234 5678 9012, PAN ABCDE1234F, phone +91 9876543210, email user@example.com, UPI raju@okaxis';
     const res = redactSensitiveData(raw);
     expect(res.redactedText).not.toContain('492011');
+    expect(res.redactedText).not.toContain('98765432101');
     expect(res.redactedText).not.toContain('4111-2222-3333-4444');
     expect(res.redactedText).not.toContain('1234 5678 9012');
     expect(res.redactedText).not.toContain('ABCDE1234F');
     expect(res.redactedText).not.toContain('9876543210');
     expect(res.redactedText).not.toContain('user@example.com');
     expect(res.redactedText).not.toContain('raju@okaxis');
-    expect(res.totalRedacted).toBeGreaterThanOrEqual(7);
+    expect(res.counts.accounts).toBe(1);
+    expect(res.totalRedacted).toBeGreaterThanOrEqual(8);
   });
 });
 
@@ -81,6 +85,44 @@ describe('localStorage Zod validation & corruption recovery', () => {
     expect(next[0]?.snippet).not.toContain('998877');
     expect(next[0]?.snippet).not.toContain('9876543210');
     expect(createSanitizedSnippet('a'.repeat(150)).length).toBeLessThanOrEqual(80);
+
+    // Deduplicates consecutive identical entries
+    const deduped = appendHistoryEntry(
+      next,
+      {
+        verdict: 'Likely Scam',
+        score: 80,
+        rawMessage: 'Share OTP 998877 immediately or call +91 9876543210 now!',
+      },
+      mockStorage
+    );
+    expect(deduped).toHaveLength(1);
+  });
+
+  it('saves/loads valid preferences and loads/clears valid history', () => {
+    const store = new Map<string, string>();
+    const mockStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    };
+    const customPrefs = {
+      largeText: true,
+      highContrast: true,
+      language: 'hi' as const,
+      historyEnabled: true,
+    };
+    savePreferences(customPrefs, mockStorage);
+    expect(loadPreferences(mockStorage)).toEqual(customPrefs);
+
+    appendHistoryEntry([], { verdict: 'Safe', score: 0, rawMessage: 'Hello' }, mockStorage);
+    expect(loadHistory(mockStorage)).toHaveLength(1);
+    clearHistory(mockStorage);
+    expect(loadHistory(mockStorage)).toEqual([]);
   });
 });
 
@@ -178,5 +220,21 @@ describe('fetchSecondOpinion client fallback & validation', () => {
     );
     expect(res.source).toBe('offline');
     expect(res.language).toBe('hi');
+
+    const non200Fetch = (async () => ({ ok: false, status: 500 }) as Response) as typeof fetch;
+    const resNon200 = await fetchSecondOpinion(
+      { text: 'Redacted', language: 'mr', verdict: 'Safe', score: 0, reasons: [] },
+      non200Fetch
+    );
+    expect(resNon200.source).toBe('offline');
+    expect(resNon200.language).toBe('mr');
+
+    const badSchemaFetch = (async () =>
+      ({ ok: true, json: async () => ({ bad: true }) }) as Response) as typeof fetch;
+    const resBadSchema = await fetchSecondOpinion(
+      { text: 'Redacted', language: 'en', verdict: 'Safe', score: 0, reasons: [] },
+      badSchemaFetch
+    );
+    expect(resBadSchema.source).toBe('offline');
   });
 });

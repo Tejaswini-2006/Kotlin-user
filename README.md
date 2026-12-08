@@ -72,7 +72,7 @@ Total Score = `min(100, 18 + 26 + 14 + 45)` = **100 / 100 → Likely Scam**.
 ## 6. Security & Privacy Measures
 
 - **No client-side secrets:** `GEMINI_API_KEY` exists only on the server in `api/explain.ts` (`process.env.GEMINI_API_KEY`); no `VITE_` AI keys exist.
-- **PII redaction before AI:** OTPs, 13–19 digit cards, 12-digit Aadhaar numbers, PAN IDs, phone numbers, emails, and UPI IDs are masked before leaving the browser.
+- **PII redaction before AI:** OTPs, 13–19 digit cards, bank account numbers, 12-digit Aadhaar numbers, PAN IDs, phone numbers, emails, and UPI IDs are masked before leaving the browser.
 - **No `innerHTML` / `dangerouslySetInnerHTML`:** Highlights split plain strings into React `<span>` and `<mark>` nodes.
 - **ReDoS protection:** Inputs are capped (`4000` chars message, `300` chars sender/link) before running bounded, non-nested regular expressions.
 - **Validated storage:** `localStorage` history is **off by default**, stores only redacted 80-char snippets, and uses `zod` validation with automatic corruption reset.
@@ -92,7 +92,7 @@ Evaluated via `npm test` against `tests/fixtures/labeled-messages.json` (34 vari
 | **Recall** | **100.0%** |
 | **False Positive Rate (FPR)** | **0.0%** |
 
-Unit test suite: **44 passed tests** across 5 test files (`src/lib/` + `api/`), **90.11%** statement coverage (`92.13%` line coverage) via `npm run test:coverage`.
+Unit test suite: **51 passed tests** across 5 test files (`src/lib/` + `api/`), **95.69%** statement coverage (**97.47%** line coverage) via `npm run test:coverage`.
 
 ## 8. Tech Stack
 

@@ -173,4 +173,95 @@ describe('api/explain hardening', () => {
     expect(body.language).toBe('mr');
     expect(body.nextSteps.length).toBeGreaterThan(0);
   });
+
+  it('returns sanitized Gemini JSON when upstream succeeds with valid schema', async () => {
+    const mock = createMockRes();
+    const fakeFetch = (async () =>
+      ({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: '```json\n{"headline":"<b>Beware</b> of fake KYC","explanation":"Do not click unknown links.","nextSteps":["Block sender","Call 1930"]}\n```',
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      }) as Response) as typeof fetch;
+
+    await handleExplainRequest(
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '5.5.5.5' },
+        body: {
+          text: 'Your SBI KYC blocked',
+          language: 'en',
+          verdict: 'Likely Scam',
+          score: 80,
+          reasons: ['Fake KYC'],
+        },
+      },
+      mock.res,
+      fakeFetch,
+      'test-key'
+    );
+
+    expect(mock.statusCode).toBe(200);
+    const body = mock.body as { source: string; headline: string; nextSteps: string[] };
+    expect(body.source).toBe('gemini');
+    expect(body.headline).toBe('Beware of fake KYC');
+    expect(body.nextSteps).toEqual(['Block sender', 'Call 1930']);
+  });
+
+  it('falls back to offline on upstream non-200 status or network timeout/error', async () => {
+    const mockStatus = createMockRes();
+    const errorFetch = (async () => ({ ok: false, status: 503 }) as Response) as typeof fetch;
+
+    await handleExplainRequest(
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '6.6.6.6' },
+        body: { text: 'Check', language: 'en', verdict: 'Suspicious', score: 35, reasons: [] },
+      },
+      mockStatus.res,
+      errorFetch,
+      'test-key'
+    );
+    expect((mockStatus.body as { source: string }).source).toBe('offline');
+
+    const mockThrow = createMockRes();
+    const throwingFetch = (async () => {
+      throw new Error('AbortError');
+    }) as unknown as typeof fetch;
+
+    await handleExplainRequest(
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '7.7.7.7' },
+        body: { text: 'Check', language: 'hi', verdict: 'Likely Scam', score: 75, reasons: [] },
+      },
+      mockThrow.res,
+      throwingFetch,
+      'test-key'
+    );
+    expect((mockThrow.body as { source: string }).source).toBe('offline');
+  });
+
+  it('rejects oversized string payloads and prunes expired rate limit buckets', () => {
+    const hugeString = JSON.stringify({ text: 'a'.repeat(17_000) });
+    expect(validateExplainRequest(hugeString).ok).toBe(false);
+    expect(validateExplainRequest('{not-valid-json').ok).toBe(false);
+
+    const t0 = 1_000_000;
+    for (let i = 0; i < 505; i++) {
+      checkRateLimit(`10.0.0.${i}`, t0);
+    }
+    // After window expires, pruning runs and IP is allowed again
+    expect(checkRateLimit('10.0.0.1', t0 + 65_000).allowed).toBe(true);
+  });
 });

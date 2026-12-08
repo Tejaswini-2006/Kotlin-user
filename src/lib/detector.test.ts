@@ -129,6 +129,12 @@ describe('analyzeMessage rule categories', () => {
     expect(res.score).toBeGreaterThanOrEqual(40);
     expect(res.verdict).toBe('Suspicious');
   });
+
+  it('flags personal mobile number senders impersonating banks or utilities', () => {
+    const res = analyzeMessage('Your SBI KYC is pending, update today.', '+91-9876543210');
+    expect(res.matches.some((m) => m.ruleId === 'sender-personal-number')).toBe(true);
+    expect(res.score).toBeGreaterThanOrEqual(40);
+  });
 });
 
 describe('buildHighlightSegments', () => {
@@ -139,5 +145,42 @@ describe('buildHighlightSegments', () => {
     const reconstructed = segments.map((s) => s.text).join('');
     expect(reconstructed).toBe(msg);
     expect(segments.some((s) => s.isMatch)).toBe(true);
+  });
+
+  it('handles empty text, overlapping matches, and out-of-range indices safely', () => {
+    expect(buildHighlightSegments('', [])).toEqual([]);
+    const segments = buildHighlightSegments('Hello world!', [
+      {
+        ruleId: 'r1',
+        category: 'urgency_threats',
+        label: 'A',
+        weight: 10,
+        matchedText: 'Hello',
+        startIndex: 0,
+        endIndex: 5,
+        explanation: 'A',
+      },
+      {
+        ruleId: 'r2',
+        category: 'urgency_threats',
+        label: 'B',
+        weight: 5,
+        matchedText: 'llo',
+        startIndex: 2,
+        endIndex: 5,
+        explanation: 'B',
+      },
+      {
+        ruleId: 'r3',
+        category: 'brand_impersonation',
+        label: 'Sender',
+        weight: 14,
+        matchedText: '9876543210',
+        startIndex: -1,
+        endIndex: -1,
+        explanation: 'Sender',
+      },
+    ]);
+    expect(segments.map((s) => s.text).join('')).toBe('Hello world!');
   });
 });
