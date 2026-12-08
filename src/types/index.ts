@@ -88,6 +88,7 @@ export interface RedactionCounts {
   readonly emails: number;
   readonly upiIds: number;
   readonly panIds: number;
+  readonly accounts: number;
 }
 
 export interface RedactionResult {

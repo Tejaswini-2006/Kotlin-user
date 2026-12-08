@@ -6,6 +6,9 @@ import { inspectUrls } from './urlInspector';
 const VERDICT_SCAM_THRESHOLD = 55;
 const VERDICT_SUSPICIOUS_THRESHOLD = 25;
 const MAX_RISK_SCORE = 100;
+const PERSONAL_MOBILE_SENDER_REGEX = /(?:\+91[-.\s]?|0)?[6-9]\d{4}[-.\s]?\d{5}/;
+const INSTITUTION_CLAIM_REGEX =
+  /\b(?:sbi|hdfc|icici|axis|rbi|npci|paytm|phonepe|gpay|trai|uidai|aadhaar|epfo|electricity|msedcl|bescom|kyc|income tax|bluedart|india post|fedex)\b/i;
 
 /**
  * Maps a bounded 0-100 risk score to a human-readable Verdict.
@@ -64,9 +67,34 @@ export function analyzeMessage(rawMessage: string, rawSender = '', rawLink = '')
     categoryMatchCounts.set(rule.category, (categoryMatchCounts.get(rule.category) ?? 0) + 1);
   }
 
-  // Optional sender check: personal mobile numbers pretending to be banks/govt
-  const combinedForLinks = sender ? `${message}` : message;
-  const urlFindings = inspectUrls(combinedForLinks, link);
+  // Check if a personal mobile number sender claims to be a bank, utility, or government agency
+  if (
+    sender &&
+    PERSONAL_MOBILE_SENDER_REGEX.test(sender) &&
+    INSTITUTION_CLAIM_REGEX.test(message)
+  ) {
+    rawCategoryTotals.set(
+      'brand_impersonation',
+      (rawCategoryTotals.get('brand_impersonation') ?? 0) + 14
+    );
+    categoryMatchCounts.set(
+      'brand_impersonation',
+      (categoryMatchCounts.get('brand_impersonation') ?? 0) + 1
+    );
+    matches.push({
+      ruleId: 'sender-personal-number',
+      category: 'brand_impersonation',
+      label: 'Personal Mobile Number Impersonating Official Sender',
+      weight: 14,
+      matchedText: sender,
+      startIndex: -1,
+      endIndex: -1,
+      explanation:
+        'Official banks, utilities, and government agencies send alerts via verified shortcodes, not personal 10-digit mobile numbers.',
+    });
+  }
+
+  const urlFindings = inspectUrls(message, link);
 
   let linkRawScore = 0;
   let linkFlagCount = 0;
@@ -103,10 +131,15 @@ export function analyzeMessage(rawMessage: string, rawSender = '', rawLink = '')
     });
   }
 
-  // Avoid brand_impersonation alone flagging legitimate bank alerts:
-  // If only brand_impersonation triggered (with no threat/link/credential/UPI/bait), cap total below Suspicious
+  // Avoid brand_impersonation alone flagging legitimate bank alerts,
+  // unless a personal 10-digit mobile number is impersonating an official institution
   const activeCategories = categoryBreakdown.map((c) => c.category);
-  if (activeCategories.length === 1 && activeCategories[0] === 'brand_impersonation') {
+  const hasPersonalSenderImpersonation = matches.some((m) => m.ruleId === 'sender-personal-number');
+  if (
+    activeCategories.length === 1 &&
+    activeCategories[0] === 'brand_impersonation' &&
+    !hasPersonalSenderImpersonation
+  ) {
     combinedScore = Math.min(combinedScore, 15);
   }
 

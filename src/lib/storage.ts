@@ -62,6 +62,9 @@ export function loadPreferences(storage?: Pick<Storage, 'getItem'>): Accessibili
   }
 }
 
+/**
+ * Persists accessibility and privacy preferences safely to localStorage.
+ */
 export function savePreferences(
   prefs: AccessibilityPrefs,
   storage?: Pick<Storage, 'setItem'>
@@ -102,17 +105,33 @@ export function loadHistory(
   }
 }
 
+/**
+ * Appends a sanitized scan summary to history, deduplicating consecutive identical entries.
+ */
 export function appendHistoryEntry(
   current: readonly HistoryEntry[],
   entry: { readonly verdict: Verdict; readonly score: number; readonly rawMessage: string },
   storage?: Pick<Storage, 'setItem'>
 ): readonly HistoryEntry[] {
+  const safeScore = Math.min(100, Math.max(0, Math.round(entry.score)));
+  const snippet = createSanitizedSnippet(entry.rawMessage) || '(Link inspection)';
+
+  const latest = current[0];
+  if (
+    latest &&
+    latest.verdict === entry.verdict &&
+    latest.score === safeScore &&
+    latest.snippet === snippet
+  ) {
+    return current;
+  }
+
   const newItem: HistoryEntry = {
     id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     timestamp: new Date().toISOString(),
     verdict: entry.verdict,
-    score: entry.score,
-    snippet: createSanitizedSnippet(entry.rawMessage) || '(Link inspection)',
+    score: safeScore,
+    snippet,
   };
 
   const next = [newItem, ...current].slice(0, MAX_HISTORY_ENTRIES);
@@ -125,6 +144,9 @@ export function appendHistoryEntry(
   return next;
 }
 
+/**
+ * Removes all locally saved scan history entries.
+ */
 export function clearHistory(storage?: Pick<Storage, 'removeItem'>): void {
   try {
     const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);

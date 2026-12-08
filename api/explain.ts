@@ -83,21 +83,33 @@ export function checkRateLimit(
 }
 
 /**
- * Validates incoming request payload using strict Zod rules.
+ * Validates incoming request payload using strict Zod rules and UTF-8 byte-size bounds.
  */
 export function validateExplainRequest(
   rawBody: unknown
 ):
   | { readonly ok: true; readonly data: ExplainRequestPayload }
   | { readonly ok: false; readonly error: string } {
-  if (rawBody === null || typeof rawBody !== 'object') {
+  let candidate: unknown = rawBody;
+  if (typeof rawBody === 'string') {
+    if (Buffer.byteLength(rawBody, 'utf8') > MAX_BODY_BYTES) {
+      return { ok: false, error: 'Request payload too large.' };
+    }
+    try {
+      candidate = JSON.parse(rawBody);
+    } catch {
+      return { ok: false, error: 'Invalid JSON payload.' };
+    }
+  }
+
+  if (candidate === null || typeof candidate !== 'object') {
     return { ok: false, error: 'Invalid request payload.' };
   }
-  const serializedSize = JSON.stringify(rawBody).length;
+  const serializedSize = Buffer.byteLength(JSON.stringify(candidate), 'utf8');
   if (serializedSize > MAX_BODY_BYTES) {
     return { ok: false, error: 'Request payload too large.' };
   }
-  const parsed = ExplainRequestSchema.safeParse(rawBody);
+  const parsed = ExplainRequestSchema.safeParse(candidate);
   if (!parsed.success) {
     return { ok: false, error: 'Invalid request fields.' };
   }
@@ -133,6 +145,10 @@ export function buildGeminiPrompt(payload: ExplainRequestPayload): string {
   ].join('\n');
 }
 
+function stripHtmlTags(text: string): string {
+  return text.replace(/<[^>]*>/g, '').trim();
+}
+
 /**
  * Validates raw text returned by Gemini against the strict JSON schema.
  */
@@ -151,12 +167,18 @@ export function validateGeminiPayload(
     if (!parsed.success) {
       return null;
     }
+    const headline = stripHtmlTags(parsed.data.headline);
+    const explanation = stripHtmlTags(parsed.data.explanation);
+    const nextSteps = parsed.data.nextSteps.map(stripHtmlTags).filter(Boolean);
+    if (!headline || !explanation || nextSteps.length === 0) {
+      return null;
+    }
     return {
       source: 'gemini',
       language,
-      headline: parsed.data.headline,
-      explanation: parsed.data.explanation,
-      nextSteps: parsed.data.nextSteps,
+      headline,
+      explanation,
+      nextSteps,
     };
   } catch {
     return null;

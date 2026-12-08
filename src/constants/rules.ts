@@ -86,7 +86,7 @@ export const SCAM_RULES: readonly ScamRule[] = [
     label: 'Fake KYC / PAN / Aadhaar Update',
     weight: 26,
     pattern:
-      /\b(?:kyc (?:update|pending|expired|verify|complete)|update (?:your )?(?:kyc|pan|aadhaar)|pan card (?:update|link)|re-?kyc|kyc karaye)\b/i,
+      /\b(?:kyc (?:is )?(?:update|pending|expired|verify|complete)|update (?:your )?(?:kyc|pan|aadhaar)|pan card (?:update|link)|re-?kyc|kyc karaye)\b/i,
     explanation:
       'Fake KYC alerts are one of the most common Indian banking scams. Always update KYC only inside your official bank app or branch.',
   },

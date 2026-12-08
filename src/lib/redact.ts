@@ -7,11 +7,13 @@ const PAN_REGEX = /\b[A-Z]{5}\d{4}[A-Z]\b/g;
 const CARD_REGEX = /\b(?:\d{4}[ -]?){3}\d{1,7}\b/g;
 const AADHAAR_REGEX = /\b\d{4}[ -]?\d{4}[ -]?\d{4}\b/g;
 const PHONE_REGEX = /(?:\+91[-.\s]?|0)?\b[6-9]\d{4}[-.\s]?\d{5}\b/g;
+const ACCOUNT_REGEX =
+  /\b((?:a\/c|ac|acct|account)\s*(?:no\.?|number|#)?\s*[:-]?\s*)(?:[xX*]{0,8}\d{4,18})\b/gi;
 const OTP_CONTEXT_REGEX = /\b(otp|code|pin|cvv|mpin)\b([^0-9\n]{0,20})\b(\d{3,8})\b/gi;
 
 /**
  * Redacts sensitive personal/financial identifiers (OTPs, cards, Aadhaar, PAN,
- * phones, emails, and UPI IDs) locally before any text leaves the browser.
+ * account numbers, phones, emails, and UPI IDs) locally before any text leaves the browser.
  */
 export function redactSensitiveData(rawText: string): RedactionResult {
   let otps = 0;
@@ -21,6 +23,7 @@ export function redactSensitiveData(rawText: string): RedactionResult {
   let emails = 0;
   let upiIds = 0;
   let panIds = 0;
+  let accounts = 0;
 
   let text = rawText;
 
@@ -37,6 +40,11 @@ export function redactSensitiveData(rawText: string): RedactionResult {
   text = text.replace(PAN_REGEX, () => {
     panIds += 1;
     return '[REDACTED_PAN]';
+  });
+
+  text = text.replace(ACCOUNT_REGEX, (_full, prefix: string) => {
+    accounts += 1;
+    return `${prefix}[REDACTED_ACCOUNT]`;
   });
 
   // Order matters: cards (13-19 digits) -> Aadhaar (12 digits) -> Phones (10 digits)
@@ -76,9 +84,10 @@ export function redactSensitiveData(rawText: string): RedactionResult {
     emails,
     upiIds,
     panIds,
+    accounts,
   };
 
-  const totalRedacted = otps + cards + aadhaar + phones + emails + upiIds + panIds;
+  const totalRedacted = otps + cards + aadhaar + phones + emails + upiIds + panIds + accounts;
 
   return {
     redactedText: text,
