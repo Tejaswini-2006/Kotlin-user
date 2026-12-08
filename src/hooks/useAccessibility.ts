@@ -24,7 +24,8 @@ export function useAccessibility() {
   useEffect(() => {
     if (typeof document === 'undefined') return;
     document.documentElement.classList.toggle('high-contrast', prefs.highContrast);
-  }, [prefs.highContrast]);
+    document.documentElement.lang = prefs.language;
+  }, [prefs.highContrast, prefs.language]);
 
   useEffect(() => {
     return () => {

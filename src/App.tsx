@@ -1,15 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Shield } from 'lucide-react';
-import { AiSecondOpinion } from './components/AiSecondOpinion';
-import { AnalyzerInput } from './components/AnalyzerInput';
+import { AnalyzeWorkspace } from './components/AnalyzeWorkspace';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
-import { HighlightedMessage } from './components/HighlightedMessage';
 import { HistoryTab } from './components/HistoryTab';
-import { RuleMatchesList } from './components/RuleMatchesList';
 import { TabNav, type ActiveTab } from './components/TabNav';
-import { UrlFindingsCard } from './components/UrlFindingsCard';
-import { VerdictCard } from './components/VerdictCard';
 import { useAccessibility } from './hooks/useAccessibility';
 import { useDebouncedValue } from './hooks/useDebouncedValue';
 import { useLocalHistory } from './hooks/useLocalHistory';
@@ -52,7 +46,6 @@ export default function App() {
 
   const hasInput = Boolean(debouncedMessage.trim() || debouncedLink.trim());
 
-  // Record to opt-in local history only when user loads a sample or pauses on non-empty input
   useEffect(() => {
     if (!prefs.historyEnabled || !hasInput) return;
     const timer = setTimeout(() => {
@@ -84,7 +77,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className={`min-h-screen flex flex-col ${prefs.largeText ? 'text-lg' : 'text-base'}`}>
+      <div className={`flex min-h-screen flex-col ${prefs.largeText ? 'text-lg' : 'text-base'}`}>
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-blue-700 focus:px-4 focus:py-2 focus:text-white"
@@ -109,80 +102,26 @@ export default function App() {
 
         <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
           {activeTab === 'analyze' && (
-            <div
-              id="panel-analyze"
-              role="tabpanel"
-              aria-labelledby="tab-analyze"
-              className="space-y-6"
-            >
-              <AnalyzerInput
+            <div id="panel-analyze" role="tabpanel" aria-labelledby="tab-analyze">
+              <AnalyzeWorkspace
                 strings={strings}
+                language={prefs.language}
                 sender={sender}
                 message={message}
                 link={link}
+                debouncedSender={debouncedSender}
+                hasInput={hasInput}
+                analysis={analysis}
+                speechSupported={speechSupported}
+                isSpeaking={isSpeaking}
                 onSenderChange={setSender}
                 onMessageChange={setMessage}
                 onLinkChange={setLink}
                 onLoadSample={handleLoadSample}
                 onClear={handleClear}
+                onSpeak={speakText}
+                onStopSpeak={stopSpeaking}
               />
-
-              {analysis.wasTruncated && (
-                <p
-                  role="status"
-                  className="rounded-xl bg-amber-50 p-3 text-sm font-medium text-amber-950 border border-amber-200"
-                >
-                  {strings.analyzer.truncatedNotice}
-                </p>
-              )}
-
-              {!hasInput ? (
-                <div className="hc-surface rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-                  <Shield className="mx-auto h-10 w-10 text-blue-700" aria-hidden="true" />
-                  <h3 className="mt-3 text-lg font-bold text-slate-900">
-                    {strings.analyzer.emptyTitle}
-                  </h3>
-                  <p className="hc-muted mx-auto mt-1 max-w-xl text-sm text-slate-600">
-                    {strings.analyzer.emptyBody}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-6">
-                  <VerdictCard
-                    strings={strings}
-                    analysis={analysis}
-                    sender={debouncedSender}
-                    speechSupported={speechSupported}
-                    isSpeaking={isSpeaking}
-                    onSpeak={speakText}
-                    onStopSpeak={stopSpeaking}
-                  />
-
-                  <div className="grid gap-6 lg:grid-cols-2">
-                    <HighlightedMessage
-                      title={strings.analyzer.highlightedTitle}
-                      text={analysis.analyzedText}
-                      matches={analysis.matches}
-                    />
-                    <RuleMatchesList
-                      title={strings.analyzer.triggeredRules}
-                      matches={analysis.matches}
-                    />
-                  </div>
-
-                  <UrlFindingsCard
-                    title={strings.analyzer.urlInspectorTitle}
-                    emptyText={strings.analyzer.noUrlsFound}
-                    findings={analysis.urlFindings}
-                  />
-
-                  <AiSecondOpinion
-                    strings={strings}
-                    analysis={analysis}
-                    language={prefs.language}
-                  />
-                </div>
-              )}
             </div>
           )}
 

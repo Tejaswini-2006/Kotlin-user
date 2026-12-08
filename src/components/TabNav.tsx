@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent } from 'react';
 import { BookOpen, History, LifeBuoy, SearchCheck } from 'lucide-react';
 import type { UiStrings } from '../i18n/types';
 
@@ -14,13 +14,18 @@ interface TabNavProps {
 const TAB_ORDER: readonly ActiveTab[] = ['analyze', 'trainer', 'recovery', 'history'];
 
 export function TabNav({ activeTab, strings, historyCount, onSelectTab }: TabNavProps) {
+  const buttonRefs = useRef<Partial<Record<ActiveTab, HTMLButtonElement | null>>>({});
+
   const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
     const delta = e.key === 'ArrowRight' ? 1 : -1;
     const nextIndex = (index + delta + TAB_ORDER.length) % TAB_ORDER.length;
     const nextTab = TAB_ORDER[nextIndex];
-    if (nextTab) onSelectTab(nextTab);
+    if (nextTab) {
+      onSelectTab(nextTab);
+      buttonRefs.current[nextTab]?.focus();
+    }
   };
 
   const tabs: ReadonlyArray<{
@@ -51,6 +56,9 @@ export function TabNav({ activeTab, strings, historyCount, onSelectTab }: TabNav
           return (
             <button
               key={tab.id}
+              ref={(el) => {
+                buttonRefs.current[tab.id] = el;
+              }}
               id={`tab-${tab.id}`}
               role="tab"
               type="button"
