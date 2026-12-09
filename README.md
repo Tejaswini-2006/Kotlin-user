@@ -1,6 +1,6 @@
 # ScamShield – Instant Scam & Fraud Detector
 
-> **Live Demo URL:** _[Deploy on Vercel and paste your public URL here]_
+> **Live Demo URL:** https://scamsheild-rosy.vercel.app/
 
 ---
 
